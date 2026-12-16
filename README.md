@@ -1,2 +1,3 @@
 # vibe_coding
-个人vibe_coding作品仓库
+一些奇思妙想or脚踏实地的vibe_coding仓库
+感谢ai让我的每个需求都被放到了T0级
