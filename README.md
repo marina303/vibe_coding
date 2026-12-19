@@ -12,7 +12,7 @@
 | :--- | :--- | :--- | :--- |
 | [设备月报数据看板](projects/device-monthly-report/) | 数据产品 | 统一设备指标、趋势与下钻分析 | 可交互演示 |
 | [简账 JianZhang](projects/jianzhang-ios/) | 移动端产品 | 无广告、离线的个人记账和统计 | v1.1 · 核心与模拟器验证通过，增量真机验收待完成 |
-| [面试复盘工作台](projects/interview-review/) | AI 产品 | 帮助求职者更有针对性地回顾面试经历 | 原型阶段 · 仅展示项目概览 |
+| [面试复盘工作台](projects/interview-review/) | AI 产品 | 帮助求职者更有针对性地回顾面试经历 | 原型阶段 · 网页截图与交互导览 |
 
 ## 01 · 设备月报数据看板
 
@@ -34,9 +34,9 @@
 
 ## 03 · 面试复盘工作台
 
-围绕求职复盘场景探索 AI 辅助的反思与改进体验。目前处于原型阶段，完整业务链路尚未验收；核心方案、实现细节与原始材料暂不公开。
+围绕求职复盘场景探索 AI 辅助的反思与改进体验。现有 Web 原型包括工作台、新建复盘、分析等待、结果、历史记录及行动清单等界面。公开作品集提供脱敏截图与交互流程导览；真实 AI 分析链路尚未验收，核心方案、实现细节与原始材料暂不公开。
 
-[项目概览](projects/interview-review/README.md)
+[在线原型导览](https://marina303.github.io/vibe_coding/projects/interview-review/) · [项目概览](projects/interview-review/README.md)
 
 ## 关于这个仓库
 
