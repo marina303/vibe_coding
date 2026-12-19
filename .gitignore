@@ -1,0 +1,40 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+# Xcode / SwiftPM / build products
+DerivedData/
+.build/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+build/
+dist/
+*.ipa
+*.xcarchive
+# Signing and credentials
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.pem
+*.mobileprovision
+*.provisionprofile
+# Local user data, recordings, and private development
+.data/
+.uploads/
+private/
+private-src/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.m4a
+*.wav
+*.mp3
+*.aac
+node_modules/
