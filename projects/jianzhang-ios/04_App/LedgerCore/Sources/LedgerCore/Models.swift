@@ -154,11 +154,20 @@ public struct LedgerSnapshot: Equatable, Sendable {
         }
     }
 
-    public func filtered(query: String, categoryId: UUID?) -> [Entry] {
+    public func filtered(query: String, categoryId: UUID?, kind: EntryKind? = nil) -> [Entry] {
         let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return entries.filter { entry in
-            (categoryId == nil || entry.categoryId == categoryId) &&
+            (kind == nil || entry.kind == kind) &&
+                (categoryId == nil || entry.categoryId == categoryId) &&
                 (keyword.isEmpty || entry.note?.range(of: keyword, options: [.caseInsensitive, .literal]) != nil)
+        }.sorted { left, right in
+            if left.day != right.day { return left.day > right.day }
+            switch (left.submittedAt, right.submittedAt) {
+            case let (lhs?, rhs?) where lhs != rhs: return lhs > rhs
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return left.id.uuidString < right.id.uuidString
+            }
         }
     }
 }

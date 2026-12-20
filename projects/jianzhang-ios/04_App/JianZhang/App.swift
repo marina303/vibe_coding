@@ -18,10 +18,35 @@ struct JianZhangApp: App {
 }
 
 enum Palette {
-    static let background = Color(red: 0.97, green: 0.97, blue: 0.95)
-    static let accent = Color(red: 0.16, green: 0.34, blue: 0.27)
-    static let expense = Color(red: 0.60, green: 0.29, blue: 0.22)
-    static let balance = Color(red: 0.26, green: 0.38, blue: 0.56)
+    static let surface = Color.white
+    static let groupedBackground = color(0xF5F5F7)
+    static let ink = color(0x24262B)
+    static let secondary = color(0x666C76)
+    static let separator = color(0xE5E7EB)
+    static let accent = color(0x365D99)
+    static let income = color(0x168047)
+    static let expense = color(0xC0393D)
+    static let error = Color.red
+    static let trendBalance = color(0x936B31)
+    static let categoryColors: [Color] = [
+        color(0x365D99), color(0xB1874B), color(0x66889B), color(0x82709A),
+        color(0x6C7970), color(0xB16D67), color(0x8E9BB2), color(0x76664D),
+        color(0x9C7890), color(0x52666A)
+    ]
+
+    static let pageInset: CGFloat = 20
+    static let sectionSpacing: CGFloat = 20
+    static let controlSpacing: CGFloat = 12
+
+    static func amount(_ kind: EntryKind) -> Color {
+        kind == .income ? income : expense
+    }
+
+    private static func color(_ hex: UInt32) -> Color {
+        Color(red: Double((hex >> 16) & 0xFF) / 255,
+              green: Double((hex >> 8) & 0xFF) / 255,
+              blue: Double(hex & 0xFF) / 255)
+    }
 }
 
 private struct RootView: View {
@@ -33,7 +58,7 @@ private struct RootView: View {
 
     var body: some View {
         ZStack {
-            Palette.background.ignoresSafeArea()
+            Palette.surface.ignoresSafeArea()
             if model.isReady {
                 TabView(selection: $tab) {
                     Tab("账单", systemImage: "list.bullet.rectangle", value: AppTab.ledger) {
@@ -177,6 +202,32 @@ final class LedgerModel {
                         let day = (number - 1) % 20 + 1
                         guard let date = LedgerDay(String(format: "2026-%02d-%02d", month, day)) else { throw LedgerError.invalidDate }
                         return Entry(kind: .expense, amountMinor: 100, day: date, categoryId: category.id, note: "测试账单 \(number)")
+                    }
+                    let backup = try LedgerBackup.decode(LedgerBackup.encode(.init(categories: snapshot.categories, entries: entries)))
+                    _ = try await store.restore(backup)
+                }
+                if isNew && environment["JIANZHANG_TEST_VISUAL"] == "1" {
+                    let snapshot = try await store.snapshot()
+                    let today = LedgerDay(date: .now)
+                    let monthStart = TimePeriod.month.bounds(around: today).lowerBound
+                    let calendar = Calendar(identifier: .gregorian)
+                    let examples: [(EntryKind, String, Int64, String, Int)] = [
+                        (.expense, "正餐", 3650, "午餐", 0),
+                        (.expense, "交通", 800, "地铁", 1),
+                        (.expense, "零食", 1250, "咖啡", 2),
+                        (.expense, "购物", 12800, "生活用品", 3),
+                        (.expense, "娱乐", 6800, "电影", 4),
+                        (.expense, "居住", 95000, "房租", 5),
+                        (.expense, "学习", 8900, "书籍", 6),
+                        (.income, "工资", 580000, "本月工资", 7),
+                        (.income, "红包", 20000, "生日红包", 1)
+                    ]
+                    let entries = try examples.enumerated().map { index, example in
+                        let (kind, name, amount, note, offset) = example
+                        guard let category = snapshot.categories.first(where: { $0.name == name && $0.kind == kind }),
+                              let date = calendar.date(byAdding: .day, value: -offset, to: today.date()) else { throw LedgerError.storage }
+                        return Entry(kind: kind, amountMinor: amount, day: max(monthStart, LedgerDay(date: date)),
+                                     categoryId: category.id, note: note, submittedAt: Int64(Date.now.timeIntervalSince1970) - Int64(index))
                     }
                     let backup = try LedgerBackup.decode(LedgerBackup.encode(.init(categories: snapshot.categories, entries: entries)))
                     _ = try await store.restore(backup)

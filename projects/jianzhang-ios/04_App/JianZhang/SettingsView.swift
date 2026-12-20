@@ -20,7 +20,7 @@ struct SettingsView: View {
     var body: some View {
         List {
             Section("账本") {
-                NavigationLink { CategoriesView() } label: { Label("分类管理", systemImage: "tag") }
+                NavigationLink { CategoriesView() } label: { settingsLabel("分类管理", icon: "tag") }
             }
             Section("文件") {
                 Button { prepareExport(isBackup: false) } label: { item("导出账单明细", "CSV", "tablecells") }
@@ -33,8 +33,9 @@ struct SettingsView: View {
                 LabeledContent("App 版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
             }
         }
+        .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Palette.background.ignoresSafeArea())
+        .background(Palette.groupedBackground.ignoresSafeArea())
         .navigationTitle("数据/设置")
         .navigationBarTitleDisplayMode(.inline)
         .fileExporter(isPresented: $exporting, document: file, contentType: file?.type ?? .json,
@@ -64,9 +65,19 @@ struct SettingsView: View {
 
     private func item(_ title: String, _ format: String, _ icon: String) -> some View {
         HStack {
-            Label(title, systemImage: icon)
+            settingsLabel(title, icon: icon)
             Spacer()
-            Text(format).font(.caption).foregroundStyle(.secondary)
+            Text(format).font(.caption).foregroundStyle(Palette.secondary)
+        }
+    }
+
+    private func settingsLabel(_ title: String, icon: String) -> some View {
+        Label {
+            Text(title).foregroundStyle(Palette.ink)
+        } icon: {
+            Image(systemName: icon)
+                .foregroundStyle(Palette.secondary)
+                .frame(width: 24)
         }
     }
 
@@ -160,6 +171,9 @@ private struct CategoriesView: View {
                 .accessibilityAction(named: Text("删除分类")) { removing = category }
             }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Palette.groupedBackground.ignoresSafeArea())
         .navigationTitle("分类管理")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -203,8 +217,10 @@ private struct CategoryEditor: View {
         NavigationStack {
             Form {
                 TextField("分类名称", text: $name)
-                if let error { Text(error).foregroundStyle(Palette.expense) }
+                if let error { Text(error).foregroundStyle(Palette.error) }
             }
+            .scrollContentBackground(.hidden)
+            .background(Palette.groupedBackground.ignoresSafeArea())
             .navigationTitle(route.category == nil ? "新增\(route.kind.title)分类" : "重命名分类")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -3,40 +3,48 @@ import LedgerCore
 
 struct LedgerView: View {
     @Environment(LedgerModel.self) private var model
+    @State private var selectedKind: EntryKind = .expense
     @State private var query = ""
     @State private var categoryId: UUID?
     @State private var visible: [Entry] = []
+    @State private var loadedKey: Query?
     @State private var totals = Totals()
     @State private var editor: EditorRoute?
     @State private var jump: UUID?
     @State private var failure: String?
 
     private struct Query: Equatable {
+        let kind: EntryKind
         let query: String
         let categoryId: UUID?
         let revision: Int
         let today: LedgerDay
     }
 
-    private var key: Query { Query(query: query, categoryId: categoryId, revision: model.revision, today: model.today) }
+    private var key: Query { Query(kind: selectedKind, query: query, categoryId: categoryId, revision: model.revision, today: model.today) }
     private var isFiltered: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || categoryId != nil }
 
     var body: some View {
         VStack(spacing: 0) {
             LedgerHeader(totals: totals) { editor = .new }
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .padding(.bottom, 10)
+                .padding(.horizontal, Palette.pageInset)
+                .padding(.top, 8)
+                .padding(.bottom, 16)
+            kindPicker
+                .padding(.horizontal, Palette.pageInset)
+                .padding(.bottom, Palette.controlSpacing)
             filterBar
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+                .padding(.horizontal, Palette.pageInset)
+                .padding(.bottom, Palette.controlSpacing)
+            Divider().overlay(Palette.separator)
+                .padding(.horizontal, Palette.pageInset)
             history
         }
-        .background(Palette.background.ignoresSafeArea())
+        .background(Palette.surface.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .task(id: key) { await reload(key) }
         .onChange(of: model.revision) {
-            if let categoryId, !model.ledger.categories.contains(where: { $0.id == categoryId }) { self.categoryId = nil }
+            if let categoryId, !model.ledger.categories.contains(where: { $0.id == categoryId && $0.kind == selectedKind }) { self.categoryId = nil }
         }
         .sheet(item: $editor) { route in EntryEditor(route: route, onSaved: showSaved) }
         .alert("账单操作失败", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
@@ -44,10 +52,19 @@ struct LedgerView: View {
         } message: { Text(failure ?? "") }
     }
 
+    private var kindPicker: some View {
+        let selection = Binding<EntryKind>(get: { selectedKind }, set: { kind in selectKind(kind) })
+        return Picker("账单类型", selection: selection) {
+            ForEach(EntryKind.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("ledger.kind")
+    }
+
     private var filterBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Palette.controlSpacing) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "magnifyingglass").foregroundStyle(Palette.secondary).accessibilityHidden(true)
                 TextField("搜索备注", text: $query)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("ledger.search")
@@ -55,25 +72,22 @@ struct LedgerView: View {
                     Button("清除关键词", systemImage: "xmark.circle.fill") { query = "" }.labelStyle(.iconOnly)
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, Palette.controlSpacing)
             .frame(minHeight: 44)
-            .background(.white, in: RoundedRectangle(cornerRadius: 10))
+            .background(Palette.groupedBackground, in: RoundedRectangle(cornerRadius: 10))
 
             Menu {
                 Button("所有分类") { categoryId = nil }
-                ForEach(EntryKind.allCases) { kind in
-                    Section(kind.title) {
-                        ForEach(model.ledger.categories.filter { $0.kind == kind }) { category in
-                            Button(category.filterTitle) { categoryId = category.id }
-                        }
-                    }
+                ForEach(model.ledger.categories.filter { $0.kind == selectedKind }) { category in
+                    Button(category.filterTitle) { categoryId = category.id }
                 }
             } label: {
                 Label(model.ledger.categories.first { $0.id == categoryId }?.filterTitle ?? "分类",
                       systemImage: "line.3.horizontal.decrease")
                     .font(.subheadline)
                     .lineLimit(1)
-                    .frame(minHeight: 44)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .foregroundStyle(Palette.ink)
             }
             .accessibilityIdentifier("ledger.filter")
         }
@@ -83,23 +97,35 @@ struct LedgerView: View {
         let categories = Dictionary(uniqueKeysWithValues: model.ledger.categories.map { ($0.id, $0.name) })
         return ScrollViewReader { proxy in
             List {
-                if visible.isEmpty {
+                if loadedKey?.kind != selectedKind {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                } else if visible.isEmpty {
                     emptyState
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                 }
-                ForEach(visible) { entry in
+                ForEach(loadedKey?.kind == selectedKind ? visible : []) { entry in
                     Button { editor = .edit(entry) } label: {
                         EntryRow(entry: entry, name: categories[entry.categoryId] ?? "")
                     }
                     .buttonStyle(.plain)
                     .id(entry.id)
-                    .listRowBackground(Color.white)
-                    .listRowInsets(.init(top: 7, leading: 16, bottom: 7, trailing: 16))
+                    .listRowBackground(Palette.surface)
+                    .listRowInsets(.init(top: 10, leading: Palette.pageInset, bottom: 10, trailing: Palette.pageInset))
+                    .listRowSeparatorTint(Palette.separator)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button("删除", role: .destructive) { delete(entry.id) }
+                            .disabled(model.isWorking)
+                            .accessibilityIdentifier("ledger.delete")
+                    }
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .background(Palette.surface)
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("ledger.history")
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -112,13 +138,13 @@ struct LedgerView: View {
                         }
                         .disabled(model.isWorking)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Palette.pageInset)
                     .padding(.vertical, 8)
                     .background(.regularMaterial)
                 }
             }
-            .onChange(of: visible, initial: true) {
-                if let jump, visible.contains(where: { $0.id == jump }) {
+            .onChange(of: loadedKey, initial: true) {
+                if loadedKey == key, let jump, visible.contains(where: { $0.id == jump }) {
                     self.jump = nil
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(jump, anchor: .center) }
                 }
@@ -133,27 +159,44 @@ struct LedgerView: View {
             } actions: {
                 Button("清除搜索和筛选") { query = ""; categoryId = nil }
             }
-        } else if model.ledger.entries.isEmpty {
+        } else {
             ContentUnavailableView {
-                Label("暂无账单", systemImage: "list.bullet.rectangle")
+                Label(model.ledger.entries.isEmpty ? "暂无账单" : "暂无\(selectedKind.title)账单", systemImage: "list.bullet.rectangle")
             } actions: {
                 Button("记第一笔") { editor = .new }.buttonStyle(.bordered)
             }
         }
     }
 
+    private func selectKind(_ kind: EntryKind) {
+        guard selectedKind != kind else { return }
+        selectedKind = kind
+        query = ""
+        categoryId = nil
+        jump = nil
+    }
+
     private func showSaved(_ entry: Entry) {
-        if !model.ledger.filtered(query: query, categoryId: categoryId).contains(where: { $0.id == entry.id }) {
+        selectKind(entry.kind)
+        if !model.ledger.filtered(query: query, categoryId: categoryId, kind: selectedKind).contains(where: { $0.id == entry.id }) {
             query = ""
             categoryId = nil
         }
         jump = entry.id
     }
 
+    private func delete(_ id: UUID) {
+        guard !model.isWorking else { return }
+        Task {
+            do { try await model.delete(id) }
+            catch { failure = error.localizedDescription }
+        }
+    }
+
     private func reload(_ key: Query) async {
         let snapshot = model.ledger
         let worker = Task.detached(priority: .userInitiated) {
-            (snapshot.filtered(query: key.query, categoryId: key.categoryId),
+            (snapshot.filtered(query: key.query, categoryId: key.categoryId, kind: key.kind),
              try LedgerStatistics.totals(snapshot, in: TimePeriod.month.bounds(around: key.today)))
         }
         do {
@@ -161,6 +204,7 @@ struct LedgerView: View {
             guard !Task.isCancelled, key == self.key else { return }
             visible = rows
             totals = monthlyTotals
+            loadedKey = key
         } catch {
             if !Task.isCancelled { failure = error.localizedDescription }
         }
@@ -172,37 +216,42 @@ private struct LedgerHeader: View {
     let add: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .top) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("本月结余").font(.subheadline).foregroundStyle(.secondary)
+                    Text("本月结余").font(.subheadline).foregroundStyle(Palette.secondary)
                         .accessibilityIdentifier("ledger.summary")
                     Text(Money.display(totals.balance))
-                        .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+                        .font(.largeTitle.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .accessibilityIdentifier("ledger.balance")
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.48)
                 }
                 Spacer(minLength: 8)
-                Button(action: add) { Label("记一笔", systemImage: "plus") }
+                Button(action: add) {
+                    Label("记一笔", systemImage: "plus")
+                        .padding(.horizontal, 4)
+                        .frame(minHeight: 32)
+                }
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.borderedProminent)
-                    .padding(.top, 2)
+                    .tint(Palette.ink)
                     .accessibilityIdentifier("ledger.add")
             }
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 14) { amount(.income); amount(.expense) }
+                HStack(spacing: 20) { amount(.income); amount(.expense) }
                 VStack(alignment: .leading, spacing: 4) { amount(.income); amount(.expense) }
             }
         }
-        .padding(12)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func amount(_ kind: EntryKind) -> some View {
         HStack(spacing: 5) {
-            Text(kind.title).foregroundStyle(.secondary)
-            Text(Money.display(kind == .income ? totals.income : totals.expense)).monospacedDigit()
+            Text(kind.title).foregroundStyle(Palette.secondary)
+            Text(Money.display(kind == .income ? totals.income : totals.expense))
+                .monospacedDigit().foregroundStyle(Palette.amount(kind))
         }
         .font(.subheadline)
         .accessibilityElement(children: .combine)
@@ -214,23 +263,23 @@ private struct EntryRow: View {
     let name: String
 
     var body: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(name).font(.body.weight(.medium))
-                if let note = entry.note { Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
-                Text(entry.day.rawValue).font(.caption).foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.ink)
+                if let note = entry.note { Text(note).font(.subheadline).foregroundStyle(Palette.secondary).lineLimit(2) }
+                Text(entry.day.rawValue).font(.caption).foregroundStyle(Palette.secondary)
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 3) {
-                Text((entry.kind == .income ? "+" : "−") + Money.display(entry.amountMinor))
-                    .fontWeight(.semibold).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-                Text(entry.kind.title).font(.caption)
-            }
-            .foregroundStyle(entry.kind == .income ? Palette.accent : Palette.expense)
+            Spacer(minLength: 4)
+            Text((entry.kind == .income ? "+" : "−") + Money.display(entry.amountMinor))
+                .font(.body.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                .foregroundStyle(Palette.amount(entry.kind))
+                .layoutPriority(1)
         }
         .frame(minHeight: 46)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .accessibilityHint(entry.kind.title)
     }
 }
 
@@ -248,7 +297,6 @@ struct EntryEditor: View {
     @State private var categoryId: UUID?
     @State private var date: Date
     @State private var note: String
-    @State private var alertDelete = false
     @State private var validation: Validation?
     @State private var working = false
     @FocusState private var keyboard: Field?
@@ -275,6 +323,7 @@ struct EntryEditor: View {
                 Section {
                     Picker("收支", selection: $kind) { ForEach(EntryKind.allCases) { Text($0.title).tag($0) } }
                         .pickerStyle(.segmented)
+                        .accessibilityIdentifier("entry.kind")
                         .onChange(of: kind) { categoryId = nil; validation = nil }
                     HStack {
                         Text("¥").accessibilityHidden(true)
@@ -283,6 +332,9 @@ struct EntryEditor: View {
                             .focused($keyboard, equals: .amount)
                             .accessibilityIdentifier("entry.amount")
                     }
+                    .font(.title2.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.amount(kind))
                     if case .amount(let message) = validation { errorText(message) }
                 }
                 Section {
@@ -303,16 +355,22 @@ struct EntryEditor: View {
                     if let entry = route.entry {
                         Text("提交时间  \(submissionTime(for: entry))")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.secondary)
                             .accessibilityIdentifier("entry.submittedAt")
                     }
                 }
                 if case .other(let message) = validation { errorText(message) }
                 if route.entry != nil {
-                    Section { Button("删除账单", role: .destructive) { alertDelete = true } }
+                    Section {
+                        Button("删除账单", role: .destructive) { delete() }
+                            .disabled(working || model.isWorking)
+                            .accessibilityIdentifier("entry.delete")
+                    }
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden)
+            .background(Palette.groupedBackground.ignoresSafeArea())
             .navigationTitle(route.entry == nil ? "新增账单" : "编辑账单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -321,16 +379,12 @@ struct EntryEditor: View {
                     Button("保存") { save() }.disabled(working).accessibilityIdentifier("entry.save")
                 }
             }
-            .alert("删除这笔账单？", isPresented: $alertDelete) {
-                Button("取消", role: .cancel) {}
-                Button("删除", role: .destructive) { delete() }
-            } message: { Text("删除后可在 5 秒内撤销。") }
         }
         .interactiveDismissDisabled(working)
         .presentationDetents([.large])
     }
 
-    private func errorText(_ message: String) -> some View { Text(message).font(.footnote).foregroundStyle(Palette.expense) }
+    private func errorText(_ message: String) -> some View { Text(message).font(.footnote).foregroundStyle(Palette.error) }
 
     private func submissionTime(for entry: Entry) -> String {
         guard let seconds = entry.submittedAt else { return "未记录" }
@@ -361,7 +415,7 @@ struct EntryEditor: View {
     }
 
     private func delete() {
-        guard let entry = route.entry else { return }
+        guard !working, !model.isWorking, let entry = route.entry else { return }
         working = true
         Task {
             defer { working = false }

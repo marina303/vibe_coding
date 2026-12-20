@@ -51,6 +51,32 @@ private func fixture() throws -> LedgerSnapshot {
     #expect(!((try LedgerStatistics.compute(source, in: TimePeriod.day.bounds(around: day("2027-01-05")), unit: .day)).hasEntries))
 }
 
+@Test func scopedHistoryFiltersAndOrdersByDayThenSubmissionTime() throws {
+    let food = Category(kind: .expense, name: "正餐")
+    let transit = Category(kind: .expense, name: "交通", isArchived: true)
+    let wages = Category(kind: .income, name: "工资")
+    let today = try day("2026-12-19")
+    let yesterday = try day("2026-12-18")
+    let old = Entry(kind: .expense, amountMinor: 100, day: today, categoryId: food.id, note: "午餐")
+    let earlier = Entry(kind: .expense, amountMinor: 200, day: today, categoryId: transit.id, note: "午餐出行", submittedAt: 100)
+    let latest = Entry(id: try #require(UUID(uuidString: "10000000-0000-0000-0000-000000000001")), kind: .expense,
+                       amountMinor: 300, day: today, categoryId: food.id, note: "午餐", submittedAt: 200)
+    let tied = Entry(id: try #require(UUID(uuidString: "20000000-0000-0000-0000-000000000001")), kind: .expense,
+                     amountMinor: 400, day: today, categoryId: food.id, note: "晚餐", submittedAt: 200)
+    let previousDay = Entry(kind: .expense, amountMinor: 500, day: yesterday, categoryId: food.id, submittedAt: 300)
+    let income = Entry(kind: .income, amountMinor: 1000, day: today, categoryId: wages.id, note: "午餐补贴", submittedAt: 400)
+    let source = LedgerSnapshot(categories: [food, transit, wages], entries: [old, earlier, latest, tied, previousDay, income])
+
+    #expect(source.filtered(query: "", categoryId: nil, kind: .expense) == [latest, tied, earlier, old, previousDay])
+    #expect(source.filtered(query: "", categoryId: nil, kind: .income) == [income])
+    #expect(source.filtered(query: " 午餐 ", categoryId: nil, kind: .expense) == [latest, earlier, old])
+    #expect(source.filtered(query: "午餐", categoryId: transit.id, kind: .expense) == [earlier])
+    #expect(source.filtered(query: "", categoryId: wages.id, kind: .expense).isEmpty)
+    let totals = try LedgerStatistics.totals(source, in: yesterday...today)
+    #expect(totals.income == 1000 && totals.expense == 1500 && totals.balance == -500)
+    #expect(source.entries.count == 6)
+}
+
 @Test func persistEditArchiveAndFilter() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

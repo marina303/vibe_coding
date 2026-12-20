@@ -1,4 +1,4 @@
-# 简账 v1.1
+# 简账 v1.1（Build 8）｜公开工程
 
 在 Xcode 打开 `JianZhang.xcodeproj`，选择 `JianZhang` scheme 和 iPhone 17 模拟器，按 `⌘R` 运行。账单、统计和数据/设置三个页面由该工程提供。`LedgerCore` 是工程内的 Swift 包，包含 SQLite、金额与日期规则、统计和文件格式。
 
@@ -11,3 +11,5 @@ swift test --package-path LedgerCore
 ```
 
 从 Xcode 选择 iPhone 17 模拟器后按 `⌘U` 运行界面测试。记账和滚动测试使用独立的虚构账本。测试计划和执行记录位于 [05_Test](../05_Test)。
+
+公开版业务实现与 Build 8 一致，签名及 Bundle Identifier 已替换为示例配置；个人使用版的第三方图标及其资源未纳入公开工程。模拟器运行不要求自定义 App 图标。

@@ -11,7 +11,7 @@
 | 项目 | 产品方向 | 核心价值 | 当前阶段 |
 | :--- | :--- | :--- | :--- |
 | [设备月报数据看板](projects/device-monthly-report/) | 数据产品 | 统一设备指标、趋势与下钻分析 | 可交互演示 |
-| [简账 JianZhang](projects/jianzhang-ios/) | 移动端产品 | 无广告、离线的个人记账和统计 | v1.1 · 核心与模拟器验证通过，增量真机验收待完成 |
+| [简账 JianZhang](projects/jianzhang-ios/) | 移动端产品 | 无广告、离线的个人记账和统计 | v1.1 Build 8 · 已完成模拟器回归，增量真机验收待完成 |
 | [面试复盘工作台](projects/interview-review/) | AI 产品 | 帮助求职者更有针对性地回顾面试经历 | 原型阶段 · 网页截图与交互导览 |
 
 ## 01 · 设备月报数据看板
@@ -26,9 +26,9 @@
 
 ## 02 · 简账 JianZhang
 
-一款极简 iOS 本地记账 App，提供账单记录、搜索与分类、周期统计，以及 CSV 导出和 JSON 备份恢复。使用 SwiftUI 和 SQLite，无需账号、广告或云同步。
+一款极简 iOS 本地记账 App，提供收支明细切换、账单搜索与分类、周期统计，以及 CSV 导出和 JSON 备份恢复。使用 SwiftUI 和 SQLite，无需账号、广告或云同步。
 
-这一项目保留了从需求澄清、PRD、交互设计到正式工程和测试验证的过程。v1.1 增加账单提交时间，并考虑历史数据与备份的兼容性。
+这一项目保留了从需求澄清、PRD、交互设计到正式工程和测试验证的过程。v1.1（Build 8）在兼容历史账单与备份的基础上，新增首次提交时间与收支明细切换，优化删除交互并保留 5 秒撤销，同时迭代白底、红绿收支配色的原生界面。公开版保留最新业务实现和虚构测试截图，个人使用版定制图标暂不公开。
 
 [项目介绍与界面截图](projects/jianzhang-ios/README.md) · [PRD](projects/jianzhang-ios/01_Product/PRD_v1.0.md) · [运行指南](projects/jianzhang-ios/04_App/README.md)
 

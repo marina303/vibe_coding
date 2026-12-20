@@ -30,14 +30,14 @@ struct StatisticsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Palette.sectionSpacing) {
                 controls
                 statistics
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.horizontal, Palette.pageInset)
+            .padding(.vertical, Palette.controlSpacing)
         }
-        .background(Palette.background.ignoresSafeArea())
+        .background(Palette.surface.ignoresSafeArea())
         .navigationTitle("统计")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: key) { await load(key) }
@@ -71,20 +71,21 @@ struct StatisticsView: View {
                 }
             }
         }
-        .padding(12)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 14))
     }
 
     @ViewBuilder private var statistics: some View {
         if range == nil {
             Label("结束日期不能早于开始日期", systemImage: "calendar.badge.exclamationmark")
-                .foregroundStyle(Palette.expense)
+                .foregroundStyle(Palette.error)
         } else if resultKey == key, let result {
             switch result {
             case .success(let stats):
                 if stats.hasEntries {
+                    sectionDivider
                     StatsSummaryView(totals: stats.totals)
+                    sectionDivider
                     CategoryChart(groups: stats.categories.filter { $0.category.kind == kind }, kind: $kind)
+                    sectionDivider
                     TrendChart(points: stats.trend, unit: $unit)
                 } else {
                     ContentUnavailableView("所选时间范围内暂无账单", systemImage: "chart.bar.xaxis")
@@ -96,6 +97,8 @@ struct StatisticsView: View {
             ProgressView("正在计算").frame(maxWidth: .infinity)
         }
     }
+
+    private var sectionDivider: some View { Divider().overlay(Palette.separator) }
 
     private func shift(_ step: Int) {
         let component: Calendar.Component
@@ -128,31 +131,40 @@ private struct StatsSummaryView: View {
     let totals: Totals
 
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-            GridRow { Text("总收入"); Text(Money.display(totals.income)).foregroundStyle(Palette.accent) }
-            GridRow { Text("总支出"); Text(Money.display(totals.expense)).foregroundStyle(Palette.expense) }
-            GridRow { Text("结余").fontWeight(.semibold); Text(Money.display(totals.balance)).fontWeight(.semibold) }
+        VStack(alignment: .leading, spacing: Palette.controlSpacing) {
+            summaryRow("总收入", totals.income, color: Palette.income)
+            summaryRow("总支出", totals.expense, color: Palette.expense)
+            summaryRow("结余", totals.balance, color: Palette.ink, emphasized: true)
         }
         .monospacedDigit()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
         .accessibilityIdentifier("stats.totals")
+    }
+
+    private func summaryRow(_ label: String, _ amount: Int64, color: Color, emphasized: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Palette.controlSpacing) {
+            Text(label).foregroundStyle(emphasized ? Palette.ink : Palette.secondary)
+            Spacer(minLength: 4)
+            Text(Money.display(amount))
+                .foregroundStyle(color)
+                .fontWeight(.semibold)
+                .multilineTextAlignment(.trailing)
+        }
+        .font(emphasized ? .title3.weight(.semibold) : .body)
     }
 }
 
 private struct CategoryChart: View {
     let groups: [CategoryTotal]
     @Binding var kind: EntryKind
-    private let colors: [Color] = [Palette.accent, Palette.balance, Palette.expense, .orange, .cyan, .purple, .indigo, .brown, .mint, .pink]
-
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("分类占比").font(.headline)
+            Text("分类占比").font(.headline).foregroundStyle(Palette.ink)
             Picker("收支分类", selection: $kind) {
                 ForEach(EntryKind.allCases) { Text($0.title).tag($0) }
             }.pickerStyle(.segmented)
             if groups.isEmpty {
-                Text("这个范围内暂无\(kind.title)记录").foregroundStyle(.secondary)
+                Text("这个范围内暂无\(kind.title)记录").foregroundStyle(Palette.secondary)
             } else {
                 Chart(Array(groups.enumerated()), id: \.element.id) { index, group in
                     SectorMark(angle: .value("金额", Double(group.amount)), innerRadius: .ratio(0.61), angularInset: 1)
@@ -161,20 +173,31 @@ private struct CategoryChart: View {
                         .accessibilityValue(Money.display(group.amount))
                 }
                 .frame(height: 165)
-                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                    HStack(spacing: 6) {
-                        Circle().fill(color(index)).frame(width: 9, height: 9).accessibilityHidden(true)
-                        Text(group.category.filterTitle)
-                        Spacer()
-                        Text(Money.display(group.amount)).monospacedDigit()
-                        Text(group.share, format: .percent.precision(.fractionLength(0...1))).foregroundStyle(.secondary)
-                    }.font(.subheadline)
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                        GridRow(alignment: .firstTextBaseline) {
+                            HStack(spacing: 7) {
+                                Circle().fill(color(index)).frame(width: 9, height: 9).accessibilityHidden(true)
+                                Text(group.category.filterTitle).foregroundStyle(Palette.ink)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Text(Money.display(group.amount))
+                                .monospacedDigit().foregroundStyle(Palette.amount(group.category.kind))
+                                .multilineTextAlignment(.trailing).gridColumnAlignment(.trailing)
+                            Text(group.share, format: .percent.precision(.fractionLength(0...1)))
+                                .monospacedDigit().foregroundStyle(Palette.secondary)
+                                .gridColumnAlignment(.trailing)
+                        }
+                    }
                 }
+                .font(.subheadline)
             }
-        }.card()
+        }
     }
 
-    private func color(_ index: Int) -> Color { colors[index % colors.count] }
+    private func color(_ index: Int) -> Color {
+        Palette.categoryColors[index % Palette.categoryColors.count]
+    }
 }
 
 private struct TrendChart: View {
@@ -184,6 +207,20 @@ private struct TrendChart: View {
     private enum Series: String, CaseIterable, Identifiable {
         case income = "收入", expense = "支出", balance = "结余"
         var id: Self { self }
+        var color: Color {
+            switch self {
+            case .income: Palette.income
+            case .expense: Palette.expense
+            case .balance: Palette.trendBalance
+            }
+        }
+        var stroke: StrokeStyle {
+            switch self {
+            case .income: StrokeStyle(lineWidth: 2)
+            case .expense: StrokeStyle(lineWidth: 2, dash: [6, 4])
+            case .balance: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [1, 4])
+            }
+        }
         func amount(_ totals: Totals) -> Int64 {
             switch self {
             case .income: totals.income
@@ -195,7 +232,7 @@ private struct TrendChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("时间趋势").font(.headline)
+            Text("时间趋势").font(.headline).foregroundStyle(Palette.ink)
             Picker("时间粒度", selection: $unit) {
                 ForEach(TrendUnit.allCases) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented)
@@ -209,22 +246,73 @@ private struct TrendChart: View {
                     } else {
                         LineMark(x: .value("日期", day), y: .value("金额（元）", value), series: .value("收支", series.rawValue))
                             .foregroundStyle(by: .value("收支", series.rawValue))
+                            .lineStyle(series.stroke)
                     }
                 }
             }
-            .chartForegroundStyleScale(["收入": Palette.accent, "支出": Palette.expense, "结余": Palette.balance])
+            .chartForegroundStyleScale(["收入": Palette.income, "支出": Palette.expense, "结余": Palette.trendBalance])
+            .chartLegend(.hidden)
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { value in
+                    AxisGridLine()
+                    AxisTick()
+                    if let date = value.as(Date.self) {
+                        AxisValueLabel {
+                            Text(axisLabel(date)).font(.caption2.monospacedDigit())
+                        }
+                    }
+                }
+            }
             .chartYAxisLabel("元")
             .environment(\.timeZone, .gmt)
             .frame(height: 193)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { legend }
+                VStack(alignment: .leading, spacing: 8) { legend }
+            }
             if points.count == 1, let point = points.first {
                 ForEach(Series.allCases) { series in
-                    LabeledContent(series.rawValue, value: Money.display(series.amount(point.totals))).font(.subheadline)
+                    LabeledContent(series.rawValue) {
+                        Text(Money.display(series.amount(point.totals)))
+                            .monospacedDigit()
+                            .foregroundStyle(series == .balance ? Palette.ink : series.color)
+                    }
+                    .font(.subheadline)
                 }
             }
-        }.card()
+        }
     }
-}
 
-private extension View {
-    func card() -> some View { padding(13).background(Color.white, in: RoundedRectangle(cornerRadius: 14)) }
+    private func axisLabel(_ date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let year = parts.year ?? 1
+        let month = parts.month ?? 1
+        let day = parts.day ?? 1
+        let spansYears = points.first?.day.rawValue.prefix(4) != points.last?.day.rawValue.prefix(4)
+        switch unit {
+        case .day: return spansYears ? "\(year)/\(month)/\(day)" : "\(month)/\(day)"
+        case .month: return spansYears ? "\(year)/\(month)" : "\(month)月"
+        case .year: return "\(year)"
+        }
+    }
+
+    private var legend: some View {
+        ForEach(Series.allCases) { series in
+            HStack(spacing: 6) {
+                if points.count == 1 {
+                    Circle().fill(series.color).frame(width: 8, height: 8)
+                } else {
+                    Path { path in
+                        path.move(to: CGPoint(x: 0, y: 4))
+                        path.addLine(to: CGPoint(x: 22, y: 4))
+                    }
+                    .stroke(series.color, style: series.stroke)
+                    .frame(width: 22, height: 8)
+                }
+                Text(series.rawValue).font(.caption).foregroundStyle(Palette.secondary)
+            }
+        }
+    }
 }
